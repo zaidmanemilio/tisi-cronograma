@@ -130,6 +130,47 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
   .tag{flex-direction:column;gap:2px}
 }
 @media (prefers-reduced-motion: reduce){.btn.busy svg{animation:none}}
+
+/* Estado de datos (sin botón) */
+.status{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--nav);border:1px solid var(--border);border-radius:999px;font-size:14px;color:var(--text2);white-space:nowrap}
+.status .dot{background:var(--mint)}
+.status.err .dot{background:var(--bad)}
+.status.load .dot{background:var(--text2);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+
+/* Encabezado de próximos: encuentro + hito */
+.prox{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.hitocard{padding:24px 26px;display:flex;flex-direction:column;gap:12px}
+.hitocard .lbl{font-size:14px;color:var(--mint)}
+.hitocard .big{font-size:34px;font-weight:500;letter-spacing:-.03em;line-height:1}
+.hitocard .dow{font-size:14px;color:var(--text2)}
+.fin{padding:28px;font-size:20px}
+
+/* Etiquetas de hito */
+.ht{display:inline-flex;align-items:center;gap:6px;flex:none;padding:3px 10px;border-radius:999px;border:1px solid var(--border2);font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--text)}
+.ht::before{content:"";width:7px;height:7px;border-radius:7px;background:var(--text2)}
+.ht.entrega::before{background:var(--indigo)}
+.ht.evaluacion::before{background:var(--warn)}
+.ht.exposicion::before{background:var(--mint)}
+.hits{display:flex;flex-direction:column;gap:8px}
+.hit{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45}
+.hit .ht{margin-top:1px}
+
+/* Vista de entregas y evaluaciones */
+.hrow{grid-template-columns:92px 1fr}
+.hrow .hits{gap:12px}
+.hrow .hit{font-size:19px;font-weight:500;letter-spacing:-.01em;line-height:1.3;align-items:center}
+.hrow .hit .ht{margin-top:0}
+.ctx{margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:14px;color:var(--text2);display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
+.ctx b{font-weight:500;color:var(--text3)}
+
+@media (max-width:760px){
+  .prox{grid-template-columns:1fr}
+  .status{padding:8px 12px;font-size:13px}
+  .hrow{grid-template-columns:64px 1fr}
+  .hrow .hit{font-size:17px;flex-wrap:wrap;gap:6px 10px}
+}
+@media (prefers-reduced-motion: reduce){.status.load .dot{animation:none}}
 </style>
 </head>
 <body>
@@ -140,13 +181,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
       <div class="logo"><i>t</i><b>tisi</b></div>
       <span class="pill-on">Cronograma 2027</span>
     </div>
-    <div class="sync">
-      <span id="estado" aria-live="polite">Cargando…</span>
-      <button class="btn" id="btnSync" type="button" title="Traer los últimos cambios de la planilla">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-        Sincronizar
-      </button>
-    </div>
+    <div class="status load" id="status" aria-live="polite"><span class="dot"></span><span id="estado">Leyendo la planilla…</span></div>
   </div>
 
   <header class="hero">
@@ -155,7 +190,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
     <p class="sub">Tecnología Informática y Sistemas de Información para la Dirección. Fechas, temas, modalidad, entregas y material de cada encuentro.</p>
   </header>
 
-  <section id="proxima" aria-label="Próxima clase"></section>
+  <section id="proxima" aria-label="Lo que viene"></section>
 
   <div class="ctrl">
     <div class="seg" role="group" aria-label="Filtrar">
@@ -164,7 +199,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
       <button type="button" data-f="ma" aria-pressed="false">Martes</button>
       <button type="button" data-f="ju" aria-pressed="false">Jueves</button>
     </div>
-    <label class="chk"><input type="checkbox" id="ocultarPasadas"> Ocultar clases pasadas</label>
+    <label class="chk"><input type="checkbox" id="ocultarPasadas"> Ocultar fechas pasadas</label>
   </div>
 
   <div id="msg"></div>
@@ -178,214 +213,227 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
 
 <script>
 (function(){
-  var CACHE = 'tisi-cronograma-2027';
-  // Planilla compartida como "cualquiera con el link puede ver". Solo se usan las columnas A:H.
-  var CSV_URL = 'https://docs.google.com/spreadsheets/d/12HV8MQCTlRMx9XWFrzZw3McqG17OejELrEjy2Yj9Kww/export?format=csv&gid=1014911978';
-  var ANIO = 2027;
-  var MESES_CSV = {jan:1,ene:1,feb:2,mar:3,apr:4,abr:4,may:5,jun:6,jul:7,aug:8,ago:8,sep:9,oct:10,nov:11,dec:12,dic:12};
-
-  function parseCSV(s){
-    var R=[],r=[],f='',q=false;
-    for(var i=0;i<s.length;i++){
-      var c=s[i];
-      if(q){ if(c==='"'){ if(s[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
-      else if(c==='"') q=true;
-      else if(c===','){ r.push(f); f=''; }
-      else if(c==='\n'){ r.push(f); R.push(r); r=[]; f=''; }
-      else if(c!=='\r') f+=c;
-    }
-    if(f||r.length){ r.push(f); R.push(r); }
-    return R;
-  }
-  function csvAFilas(texto){
-    var R = parseCSV(texto), filas = [], ini = -1;
-    for(var i=0;i<R.length;i++){ if(/^fecha$/i.test((R[i][0]||'').trim())){ ini=i+1; break; } }
-    if(ini<0) throw new Error('No encuentro la fila de encabezados ("Fecha") en la planilla.');
-    var tr = function(s){ s=(s||'').trim(); return s?[{t:s}]:[]; };
-    for(var j=ini;j<R.length;j++){
-      var c = R[j].slice(0,8).map(function(x){return (x||'').trim();});
-      var m = c[0].match(/^(\d{1,2})[-\/ ]([A-Za-zé]{3})/);
-      if(m && MESES_CSV[m[2].toLowerCase()]){
-        var mm=MESES_CSV[m[2].toLowerCase()], dd=+m[1];
-        filas.push({tipo:'clase', fecha: ANIO+'-'+('0'+mm).slice(-2)+'-'+('0'+dd).slice(-2),
-          dia:c[1], nro:c[2], resp:c[3], modalidad:c[4], contenido:tr(c[5]), hitos:tr(c[6]), biblio:tr(c[7])});
-      } else if(c[0] && !c.slice(1).some(Boolean)){
-        filas.push({tipo:'mes', titulo:c[0]});
-      }
-    }
-    return { filas: filas, leido: new Date().toISOString() };
-  }
+  /* La planilla tiene que estar compartida como "cualquiera con el link puede ver".
+     Se lee en cada visita (no hay que sincronizar nada). Solo se usan las columnas A:H. */
+  var SHEET = 'https://docs.google.com/spreadsheets/d/12HV8MQCTlRMx9XWFrzZw3McqG17OejELrEjy2Yj9Kww/gviz/tq?tqx=out:json&headers=0&gid=1014911978';
+  var CACHE = 'tisi-cronograma-2027-v2';
+  var REFRESCO_MIN = 60;  // si la pestaña queda abierta, relee al volver a ella pasado este tiempo
   var MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-  var estado = { datos:null, filtro:'todo', ocultar:false };
+  var MES_LARGO = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  var estado = { datos:null, filtro:'todo', ocultar:false, leido:0 };
   var $ = function(id){ return document.getElementById(id); };
 
   /* ---------- utilidades ---------- */
   function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function linkify(s){ return esc(s).replace(/https?:\/\/[^\s<]+/g,function(u){return '<a href="'+u+'" rel="noopener">'+u+'</a>';}); }
-  function tramosHTML(tr){
-    return (tr||[]).map(function(x){
-      var t = x.u ? '<a href="'+esc(x.u)+'" rel="noopener">'+esc(x.t)+'</a>' : linkify(x.t);
-      return t.replace(/\n/g,'<br>');
-    }).join('');
-  }
-  function texto(tr){ return (tr||[]).map(function(x){return x.t;}).join(''); }
-  function parseFecha(iso){ var p=iso.split('-'); return new Date(+p[0],+p[1]-1,+p[2]); }
+  function lineasDe(s){ return String(s||'').split('\n').map(function(l){return l.trim();}).filter(Boolean); }
   function hoy(){ var d=new Date(); return new Date(d.getFullYear(),d.getMonth(),d.getDate()); }
-  function hora(iso){
-    var d=new Date(iso), h=new Date();
+  function fechaCorta(d){ return d.getDate()+' '+MES[d.getMonth()]; }
+  function hora(ms){
+    var d=new Date(ms), h=new Date();
     var hh=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    return d.toDateString()===h.toDateString() ? 'hoy '+hh : d.getDate()+' '+MES[d.getMonth()]+' '+hh;
+    return d.toDateString()===h.toDateString() ? 'hoy '+hh : fechaCorta(d)+' '+hh;
+  }
+  function vacio(s){ return !s || /^-+$/.test(String(s).trim()); }
+
+  /* ---------- lectura de la planilla ---------- */
+  function celda(c){
+    if(!c || c.v===null || c.v===undefined) return '';
+    if(typeof c.v==='number') return c.f!=null ? String(c.f) : String(c.v);
+    return String(c.v);
+  }
+  function aFilas(json){
+    var rows = (json.table && json.table.rows) || [], filas = [];
+    rows.forEach(function(r){
+      var c = r.c || [];
+      var m = c[0] && typeof c[0].v==='string' && c[0].v.match(/^Date\((\d+),(\d+),(\d+)/);
+      if(!m) return;  // encabezados, meses y filas vacías
+      filas.push({
+        fecha: +m[1]+'-'+('0'+(+m[2]+1)).slice(-2)+'-'+('0'+m[3]).slice(-2),
+        dia: celda(c[1]).trim(), nro: celda(c[2]).trim(), resp: celda(c[3]).trim(),
+        modalidad: celda(c[4]).trim(), contenido: celda(c[5]).trim(),
+        hitos: celda(c[6]).trim(), biblio: celda(c[7]).trim()
+      });
+    });
+    if(!filas.length) throw new Error('La planilla no devolvió fechas.');
+    return filas;
+  }
+  function leerPlanilla(){
+    return fetch(SHEET+'&t='+Date.now(), {cache:'no-store'}).then(function(r){
+      if(!r.ok) throw new Error('La planilla respondió con error '+r.status+'.');
+      return r.text();
+    }).then(function(t){
+      var i = t.indexOf('{'), j = t.lastIndexOf('}');
+      if(i<0) throw new Error('La planilla no está compartida como "cualquiera con el link".');
+      var json = JSON.parse(t.slice(i, j+1));
+      if(json.status==='error') throw new Error((json.errors&&json.errors[0]&&json.errors[0].detailed_message)||'Error al leer la planilla.');
+      return aFilas(json);
+    });
   }
 
-  /* ---------- clasificación de filas ---------- */
+  /* ---------- etiquetas de hitos ---------- */
+  function etiqueta(t){
+    if(/recuperatorio|parcial|coloquio|examen/i.test(t)) return ['evaluacion','Evaluación'];
+    if(/entrega/i.test(t)) return ['entrega','Entrega'];
+    if(/exposici/i.test(t)) return ['exposicion','Exposición'];
+    if(/tutor/i.test(t)) return ['otro','Tutoría'];
+    if(/presentaci/i.test(t)) return ['otro','Presentación'];
+    if(/equipo/i.test(t)) return ['otro','Equipos'];
+    return ['otro','Hito'];
+  }
+  function htmlHit(h){ return '<div class="hit"><span class="ht '+h.cls+'">'+h.tag+'</span><span>'+linkify(h.texto)+'</span></div>'; }
+
+  /* ---------- análisis ---------- */
   function analizar(filas){
     var bloque = '';
     return filas.map(function(f){
-      if(f.tipo!=='clase') return f;
-      var raw = texto(f.contenido);
-      var lineas = raw.split('\n').map(function(l){return l.trim();}).filter(Boolean);
+      var lineas = lineasDe(f.contenido);
       var nuevoBloque = '';
       var m = lineas[0] && lineas[0].match(/^Bloque\s*(\d+)\s*[.:\-–]?\s*(.*)$/i);
       if(m){ nuevoBloque = 'Bloque '+m[1]+(m[2]?' · '+m[2].replace(/\.$/,''):''); bloque = nuevoBloque; lineas.shift(); }
-      var sinNro = !f.nro || /^-+$/.test(f.nro);
-      var feriado = /feriado/i.test(f.modalidad) || /feriado/i.test(raw);
-      var sinClase = feriado || /sin clase/i.test(raw);
-      var evaluacion = sinNro && !sinClase && /parcial|exposici|coloquio|recuperatorio/i.test(raw);
-      var titulo = lineas[0] || (feriado ? 'Feriado' : 'Sin clase');
-      return Object.assign({}, f, {
-        d: parseFecha(f.fecha), titulo: titulo.replace(/\.\s*$/,''), detalle: lineas.slice(1),
-        bloque: bloque, nuevoBloque: nuevoBloque, sinClase: sinClase, feriado: feriado,
-        evaluacion: evaluacion, conHito: texto(f.hitos).trim().length>0
-      });
+      var p = f.fecha.split('-'), d = new Date(+p[0],+p[1]-1,+p[2]);
+      var feriado = /feriado/i.test(f.modalidad) || /feriado/i.test(f.contenido);
+      var sinClase = feriado || /sin clase/i.test(f.contenido);
+      var titulo = (lineas[0] || (feriado ? 'Feriado' : 'Sin clase')).replace(/\.\s*$/,'');
+      var evaluacion = !sinClase && /parcial|exposici|coloquio|recuperatorio/i.test(titulo);
+      var hits = [];
+      if(evaluacion){ var e = etiqueta(titulo); hits.push({cls:e[0], tag:e[1], texto:titulo}); }
+      lineasDe(f.hitos).forEach(function(l){ var e = etiqueta(l); hits.push({cls:e[0], tag:e[1], texto:l}); });
+      return Object.assign({}, f, { d:d, titulo:titulo, detalle:lineas.slice(1), bloque:bloque, nuevoBloque:nuevoBloque,
+        sinClase:sinClase, feriado:feriado, evaluacion:evaluacion, hits:hits });
     });
   }
 
   function modalidadPill(f){
-    if(f.sinClase) return '';
-    var mo = f.modalidad && !/^-+$/.test(f.modalidad) ? f.modalidad : '';
-    if(!mo) return '';
-    var cls = /virtual/i.test(mo) ? 'virt' : (/presencial/i.test(mo) ? 'pres' : '');
-    return '<span class="pill"><span class="dot '+cls+'"></span>'+esc(mo)+'</span>';
+    if(f.sinClase || vacio(f.modalidad)) return '';
+    var cls = /virtual/i.test(f.modalidad) ? 'virt' : (/presencial/i.test(f.modalidad) ? 'pres' : '');
+    return '<span class="pill"><span class="dot '+cls+'"></span>'+esc(f.modalidad)+'</span>';
   }
   function respTxt(f){
-    var r = f.resp && !/^-+$/.test(f.resp) ? f.resp : '';
-    if(!r) return '';
-    if(/^comisi[oó]n$/i.test(r)) r = 'Docente de cada comisión';
+    if(vacio(f.resp)) return '';
+    var r = /^comisi[oó]n$/i.test(f.resp) ? 'Docente de cada comisión' : f.resp;
     return '<span>'+esc(r)+'</span>';
   }
+  function nroTxt(f){ return vacio(f.nro) ? '' : 'Clase '+esc(f.nro); }
 
   /* ---------- render ---------- */
   function render(){
-    var datos = estado.datos; if(!datos) return;
-    var filas = analizar(datos.filas);
-    var t = hoy();
-    var clases = filas.filter(function(f){return f.tipo==='clase';});
-    var proxima = clases.filter(function(f){return !f.sinClase && f.d>=t;})[0];
+    if(!estado.datos) return;
+    var filas = analizar(estado.datos.filas), t = hoy();
+    var proxima = filas.filter(function(f){ return !f.sinClase && f.d>=t; })[0];
+    var proxHito = filas.filter(function(f){ return f.hits.length && f.d>=t; })[0];
+    var primera = filas.filter(function(f){ return !f.sinClase; })[0];
 
-    // Próxima clase
-    var px = $('proxima');
+    // Lo que viene (se calcula con la fecha de hoy cada vez que se abre la página)
+    var px = '';
     if(proxima){
       var esHoy = proxima.d.getTime()===t.getTime();
       var det = proxima.detalle.slice(0,3).map(esc).join('<br>');
-      px.innerHTML =
-        '<a href="#f-'+proxima.fecha+'" target="_self" style="text-decoration:none;color:inherit" id="irProxima">'+
-        '<div class="card next">'+
-          '<div class="when"><span class="lbl mono">'+(esHoy?'hoy':'próximo encuentro')+'</span>'+
-          '<span class="big">'+proxima.d.getDate()+' '+MES[proxima.d.getMonth()]+'</span>'+
-          '<span class="dow">'+esc(proxima.dia)+(proxima.nro && !/^-+$/.test(proxima.nro)?' · Clase '+esc(proxima.nro):'')+'</span></div>'+
-          '<div><span class="lbl mono">'+esc(proxima.bloque||'Presentación')+'</span>'+
-          '<h2>'+esc(proxima.titulo)+'</h2>'+
-          (det?'<div class="det">'+det+'</div>':'')+
-          '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:16px;font-size:14px;color:var(--text2)">'+modalidadPill(proxima)+respTxt(proxima)+'</div>'+
-          (proxima.conHito?'<div class="extras"><div class="tag hito"><span class="k mono">Hito</span><span>'+tramosHTML(proxima.hitos)+'</span></div></div>':'')+
-          '</div>'+
-        '</div></a>';
-    } else {
-      px.innerHTML = '';
+      px += '<a href="#f-'+proxima.fecha+'" class="ir" style="text-decoration:none;color:inherit"><div class="card next">'+
+        '<div class="when"><span class="lbl mono">'+(esHoy?'hoy':'próximo encuentro')+'</span>'+
+        '<span class="big">'+fechaCorta(proxima.d)+'</span>'+
+        '<span class="dow">'+esc(proxima.dia)+(nroTxt(proxima)?' · '+nroTxt(proxima):'')+'</span></div>'+
+        '<div><span class="lbl mono">'+esc(proxima.bloque||'Presentación')+'</span>'+
+        '<h2>'+esc(proxima.titulo)+'</h2>'+(det?'<div class="det">'+det+'</div>':'')+
+        '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:16px;font-size:14px;color:var(--text2)">'+modalidadPill(proxima)+respTxt(proxima)+'</div>'+
+        '</div></div></a>';
     }
+    if(proxHito){
+      px += '<a href="#f-'+proxHito.fecha+'" class="ir" style="text-decoration:none;color:inherit"><div class="card hitocard">'+
+        '<span class="lbl mono">próxima entrega o evaluación</span>'+
+        '<span class="big">'+fechaCorta(proxHito.d)+'</span><span class="dow">'+esc(proxHito.dia)+'</span>'+
+        '<div class="hits">'+proxHito.hits.map(htmlHit).join('')+'</div></div></a>';
+    }
+    if(!proxima && !proxHito) px = '<div class="card fin">La cursada 2027 terminó. Abajo queda el cronograma completo.</div>';
+    $('proxima').innerHTML = proxima && proxHito ? '<div class="prox">'+px+'</div>' : px;
 
     // Listado
-    var out = [], mesPend = null, visibles = 0, ultimoBloque = '';
+    var out = [], mesAnt = -1, visibles = 0, ultimoBloque = '';
     filas.forEach(function(f){
-      if(f.tipo==='mes'){ mesPend = f.titulo; return; }
       var pasada = f.d < t;
       if(estado.ocultar && pasada) return;
-      if(estado.filtro==='hitos' && !(f.evaluacion || f.conHito)) return;
+      if(estado.filtro==='hitos' && !f.hits.length) return;
       if(estado.filtro==='ma' && !/^mar/i.test(f.dia)) return;
       if(estado.filtro==='ju' && !/^jue/i.test(f.dia)) return;
-      if(estado.filtro==='todo' && f.sinClase && /sin clase/i.test(texto(f.contenido)) && f.d < parseFecha(clases.filter(function(c){return !c.sinClase;})[0].fecha)) return;
-      if(mesPend){ out.push('<div class="month mono">'+esc(mesPend)+'</div>'); mesPend = null; }
+      if(estado.filtro==='todo' && /sin clase/i.test(f.contenido) && primera && f.d < primera.d) return;
+      var mk = f.d.getFullYear()*12+f.d.getMonth();
+      if(mk!==mesAnt){ out.push('<div class="month mono">'+MES_LARGO[f.d.getMonth()].toUpperCase()+'</div>'); mesAnt = mk; }
       if(estado.filtro==='todo' && f.nuevoBloque && f.nuevoBloque!==ultimoBloque){ out.push('<div class="block mono">'+esc(f.nuevoBloque)+'</div>'); ultimoBloque = f.nuevoBloque; }
       visibles++;
-      var cls = 'card row' + (f.sinClase?' off':'') + (pasada?' past':'') + (proxima && f===proxima?' hi':'');
-      var nro = f.nro && !/^-+$/.test(f.nro) ? ('0'+f.nro).slice(-2) : '—';
-      var titulo = esc(f.titulo) + (f.evaluacion?'<span class="badge">evaluación</span>':'') + (proxima && f===proxima?'<span class="badge">'+(f.d.getTime()===t.getTime()?'hoy':'próxima')+'</span>':'');
+      var esProx = proxima && f===proxima;
+      var base = 'card row'+(pasada?' past':'')+(esProx?' hi':'');
+      var fechaHTML = '<div class="d"><b>'+fechaCorta(f.d)+'</b><span>'+esc(f.dia)+'</span></div>';
+
+      if(estado.filtro==='hitos'){
+        var ctx = [];
+        if(nroTxt(f)) ctx.push('<b>'+nroTxt(f)+'</b>');
+        if(!f.evaluacion) ctx.push('<span>'+esc(f.sinClase ? (f.feriado?'Feriado, sin clase':'Sin clase') : f.titulo)+'</span>');
+        var mo = modalidadPill(f); if(mo) ctx.push(mo);
+        out.push('<article class="'+base+' hrow" id="f-'+f.fecha+'">'+fechaHTML+
+          '<div><div class="hits">'+f.hits.map(htmlHit).join('')+'</div>'+
+          (ctx.length?'<div class="ctx">'+ctx.join('')+'</div>':'')+'</div></article>');
+        return;
+      }
+
+      var nro = vacio(f.nro) ? '—' : ('0'+f.nro).slice(-2);
+      var titulo = esc(f.titulo)+(f.evaluacion?'<span class="badge">evaluación</span>':'')+(esProx?'<span class="badge">'+(f.d.getTime()===t.getTime()?'hoy':'próxima')+'</span>':'');
+      var hitsTodo = f.hits.filter(function(h){ return !(f.evaluacion && h.texto===f.titulo); });
       var extras = '';
-      if(f.conHito) extras += '<div class="tag hito"><span class="k mono">Hito</span><span>'+tramosHTML(f.hitos)+'</span></div>';
-      if(texto(f.biblio).trim()) extras += '<div class="tag"><span class="k mono">Material</span><span>'+tramosHTML(f.biblio)+'</span></div>';
-      out.push(
-        '<article class="'+cls+'" id="f-'+f.fecha+'">'+
-          '<div class="d"><b>'+f.d.getDate()+' '+MES[f.d.getMonth()]+'</b><span>'+esc(f.dia)+'</span></div>'+
-          '<div class="n mono">'+nro+'</div>'+
-          '<div><div class="t">'+titulo+'</div>'+
-            (f.detalle.length?'<div class="x">'+f.detalle.map(linkify).join('<br>')+'</div>':'')+
-            (extras?'<div class="extras">'+extras+'</div>':'')+
-          '</div>'+
-          '<div class="meta">'+modalidadPill(f)+respTxt(f)+'</div>'+
-        '</article>');
+      if(hitsTodo.length) extras += '<div class="hits">'+hitsTodo.map(htmlHit).join('')+'</div>';
+      if(f.biblio) extras += '<div class="tag"><span class="k mono">Material</span><span>'+lineasDe(f.biblio).map(linkify).join('<br>')+'</span></div>';
+      out.push('<article class="'+base+(f.sinClase?' off':'')+'" id="f-'+f.fecha+'">'+fechaHTML+
+        '<div class="n mono">'+nro+'</div>'+
+        '<div><div class="t">'+titulo+'</div>'+
+          (f.detalle.length?'<div class="x">'+f.detalle.map(linkify).join('<br>')+'</div>':'')+
+          (extras?'<div class="extras">'+extras+'</div>':'')+'</div>'+
+        '<div class="meta">'+modalidadPill(f)+respTxt(f)+'</div></article>');
     });
-    $('lista').innerHTML = visibles ? '<div class="list">'+out.join('')+'</div>' : '<div class="empty">No hay encuentros para este filtro.</div>';
+    $('lista').innerHTML = visibles ? '<div class="list">'+out.join('')+'</div>' : '<div class="empty">No hay fechas para este filtro.</div>';
   }
 
-  /* ---------- datos ---------- */
-  function setEstado(txt){ $('estado').textContent = txt; }
-  function mensaje(html, err){ $('msg').innerHTML = html ? '<div class="msg'+(err?' err':'')+'">'+html+'</div>' : ''; }
+  /* ---------- carga ---------- */
+  function setEstado(txt, tipo){ $('estado').textContent = txt; $('status').className = 'status'+(tipo?' '+tipo:''); }
+  function mensaje(html){ $('msg').innerHTML = html ? '<div class="msg err">'+html+'</div>' : ''; }
 
-  function aplicar(datos, desdeCache){
-    estado.datos = datos;
-    try{ if(!desdeCache) localStorage.setItem(CACHE, JSON.stringify(datos)); }catch(e){}
-    setEstado('Actualizado '+hora(datos.leido));
-    render();
-  }
-
-  function sincronizar(){
-    var b = $('btnSync');
-    b.disabled = true; b.classList.add('busy'); setEstado('Sincronizando…'); mensaje('');
-    var listo = function(){ b.disabled = false; b.classList.remove('busy'); };
-    var ok = function(d){ listo(); aplicar(d,false); };
-    var mal = function(e){
-      listo();
-      setEstado(estado.datos ? 'Actualizado '+hora(estado.datos.leido) : 'Sin datos');
-      mensaje('No se pudo leer la planilla. '+esc(e && e.message ? e.message : e)+(estado.datos?' Se muestra la última versión guardada.':''), true);
-    };
-    fetch(CSV_URL + '&t=' + Date.now(), { cache: 'no-store' })
-      .then(function(r){
-        if(!r.ok) throw new Error('La planilla respondió con error '+r.status+'. ¿Sigue compartida como "cualquiera con el link"?');
-        return r.text();
-      })
-      .then(function(t){ ok(csvAFilas(t)); })
-      .catch(mal);
+  function cargar(){
+    setEstado('Leyendo la planilla…','load');
+    leerPlanilla().then(function(filas){
+      estado.datos = { filas: filas, leido: Date.now() }; estado.leido = Date.now();
+      try{ localStorage.setItem(CACHE, JSON.stringify(estado.datos)); }catch(e){}
+      setEstado('Al día · '+hora(estado.leido)); mensaje(''); render();
+    }).catch(function(e){
+      if(!estado.datos){ try{ var c = localStorage.getItem(CACHE); if(c) estado.datos = JSON.parse(c); }catch(x){} }
+      if(estado.datos){
+        setEstado('Sin conexión · versión del '+hora(estado.datos.leido),'err');
+        mensaje('No se pudo leer la planilla ('+esc(e.message||e)+'). Se muestra la última versión guardada en este dispositivo.');
+        render();
+      } else {
+        setEstado('Sin datos','err');
+        mensaje('No se pudo leer la planilla ('+esc(e.message||e)+'). Probá recargar la página en unos minutos.');
+      }
+    });
   }
 
   /* ---------- eventos ---------- */
-  $('btnSync').addEventListener('click', sincronizar);
   Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function(b){
     b.addEventListener('click', function(){
       estado.filtro = b.getAttribute('data-f');
-      Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function(x){ x.setAttribute('aria-pressed', x===b ? 'true':'false'); });
+      Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function(x){ x.setAttribute('aria-pressed', x===b?'true':'false'); });
       render();
     });
   });
   $('ocultarPasadas').addEventListener('change', function(e){ estado.ocultar = e.target.checked; render(); });
   document.addEventListener('click', function(e){
-    var a = e.target.closest && e.target.closest('#irProxima');
+    var a = e.target.closest && e.target.closest('a.ir');
     if(a){ e.preventDefault(); var el = document.getElementById(a.getAttribute('href').slice(1)); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
   });
+  // Si la pestaña quedó abierta mucho tiempo, al volver se relee la planilla y se recalcula "hoy".
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState!=='visible') return;
+    if(Date.now()-estado.leido > REFRESCO_MIN*60000) cargar(); else render();
+  });
 
-  // Al abrir: muestra lo último guardado y trae la versión actual una sola vez.
-  // Después solo se actualiza con el botón (no queda consultando la planilla).
-  try{ var c = localStorage.getItem(CACHE); if(c) aplicar(JSON.parse(c), true); }catch(e){}
-  sincronizar();
+  cargar();
 })();
 </script>
 </body>
