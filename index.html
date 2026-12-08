@@ -56,7 +56,7 @@ a:hover{color:var(--text)}
 header.hero{padding:56px 0 28px;display:flex;flex-direction:column;gap:14px}
 .kicker{font-size:15px;color:var(--indigo)}
 h1{margin:0;font-size:clamp(44px,7vw,84px);line-height:.95;font-weight:500;letter-spacing:-.045em}
-.sub{margin:0;font-size:18px;color:var(--text2);max-width:720px;line-height:1.4}
+.sub{margin:0;font-size:18px;color:var(--text2);line-height:1.4}
 
 /* Tarjetas */
 .card{position:relative;background:var(--panel);border:1px solid var(--border);border-radius:20px;overflow:hidden}
@@ -103,7 +103,10 @@ h1{margin:0;font-size:clamp(44px,7vw,84px);line-height:.95;font-weight:500;lette
 .row.off{background:transparent;border-style:dashed}
 .row.off::before{display:none}
 .row.off .t{color:var(--text2);font-weight:400}
-.row.past{opacity:.55}
+.row.past{background:transparent}
+.row.past .t{color:var(--text3)}
+.row.past .x,.row.past .extras,.row.past .meta,.row.past .ctx{opacity:.75}
+.done{display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:12px;font-weight:500;color:var(--mint)}
 .row.hi{background:var(--hiBg);border:2px solid var(--indigo)}
 .row.hi::before{display:none}
 .row.hi .n{color:var(--indigo)}
@@ -150,7 +153,13 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
 .ht{display:inline-flex;align-items:center;gap:6px;flex:none;padding:3px 10px;border-radius:999px;border:1px solid var(--border2);font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--text)}
 .ht::before{content:"";width:7px;height:7px;border-radius:7px;background:var(--text2)}
 .ht.entrega::before{background:var(--indigo)}
-.ht.evaluacion::before{background:var(--warn)}
+.ht.evaluacion{background:var(--text);border-color:var(--text);color:var(--bg)}
+.ht.evaluacion::before{display:none}
+.badge.eval{background:var(--text);color:var(--bg)}
+.hts{display:inline-flex;gap:6px;flex-wrap:wrap;flex:none}
+.prox>a{display:flex;flex-direction:column;text-decoration:none;color:inherit}
+.prox>a>.card{flex:1}
+a.ir{text-decoration:none;color:inherit}
 .ht.exposicion::before{background:var(--mint)}
 .hits{display:flex;flex-direction:column;gap:8px}
 .hit{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45}
@@ -195,7 +204,8 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
   <div class="ctrl">
     <div class="seg" role="group" aria-label="Filtrar">
       <button type="button" data-f="todo" aria-pressed="true">Todo</button>
-      <button type="button" data-f="hitos" aria-pressed="false">Entregas y evaluaciones</button>
+      <button type="button" data-f="hitos" aria-pressed="false">Entregas e hitos</button>
+      <button type="button" data-f="eval" aria-pressed="false">Evaluaciones</button>
       <button type="button" data-f="ma" aria-pressed="false">Martes</button>
       <button type="button" data-f="ju" aria-pressed="false">Jueves</button>
     </div>
@@ -272,21 +282,53 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
   }
 
   /* ---------- etiquetas de hitos ---------- */
+  var ETQ = { evaluacion:'Evaluación', entrega:'Entrega', exposicion:'Exposición', tutoria:'Tutoría', presentacion:'Presentación', equipos:'Equipos', hito:'Hito' };
   function etiqueta(t){
-    if(/recuperatorio|parcial|coloquio|examen/i.test(t)) return ['evaluacion','Evaluación'];
-    if(/entrega/i.test(t)) return ['entrega','Entrega'];
-    if(/exposici/i.test(t)) return ['exposicion','Exposición'];
-    if(/tutor/i.test(t)) return ['otro','Tutoría'];
-    if(/presentaci/i.test(t)) return ['otro','Presentación'];
-    if(/equipo/i.test(t)) return ['otro','Equipos'];
-    return ['otro','Hito'];
+    if(/recuperatorio|parcial|coloquio|examen/i.test(t)) return 'evaluacion';
+    if(/entrega/i.test(t)) return 'entrega';
+    if(/exposici/i.test(t)) return 'exposicion';
+    if(/tutor/i.test(t)) return 'tutoria';
+    if(/presentaci/i.test(t)) return 'presentacion';
+    if(/equipo/i.test(t)) return 'equipos';
+    return 'hito';
   }
-  function htmlHit(h){ return '<div class="hit"><span class="ht '+h.cls+'">'+h.tag+'</span><span>'+linkify(h.texto)+'</span></div>'; }
+  // Las entregas del proyecto siempre dicen "Proyecto".
+  function textoHito(t){
+    if(/\betapa\b/i.test(t)) return 'Proyecto · '+t.replace(/^entrega\s*(de\s*la\s*)?/i,'').replace(/^etapa/i,'Etapa');
+    if(/proyecto/i.test(t)) return t;
+    if(/entrega final|propuesta t[ée]cnica/i.test(t)) return 'Proyecto · '+t.replace(/^ENTREGA FINAL/,'Entrega final');
+    return t;
+  }
+  var PALABRAS = /\b(entregas?|exposici[oó]n(es)?|presentaci[oó]n|tutor[ií]as?|de|del|la|las|los|el)\b/gi;
+  function clave(t){ return t.replace(PALABRAS,' ').replace(/[^\wáéíóúñ ]/gi,' ').replace(/\s+/g,' ').trim().toLowerCase(); }
+  function resto(t){ return t.replace(/^(entrega|exposici[oó]n|presentaci[oó]n|tutor[ií]as?)\s+(de\s+|del\s+)?/i,'').trim(); }
+  // Une los hitos que hablan del mismo evento: "Exposición Caso I" + "Entrega Caso I" = "Caso I" [Entrega][Exposición]
+  function armarHits(desdeTitulo, lineas){
+    var items = [];
+    function agregar(t, delTitulo){
+      var tipo = etiqueta(t), k = clave(t), igual = null;
+      if(k) items.forEach(function(it){ if(it.k===k) igual = it; });
+      if(igual && igual.tipos.indexOf(tipo)<0){
+        igual.tipos.push(tipo); igual.texto = resto(igual.original); igual.delTitulo = false;
+        igual.tipos.sort(function(a,b){ return Object.keys(ETQ).indexOf(a)-Object.keys(ETQ).indexOf(b); });
+        return;
+      }
+      items.push({ k:k, tipos:[tipo], original:t, texto:textoHito(t), delTitulo:delTitulo });
+    }
+    if(desdeTitulo) agregar(desdeTitulo, true);
+    lineas.forEach(function(l){ agregar(l, false); });
+    items.forEach(function(it){ it.eval = it.tipos.indexOf('evaluacion')>=0; });
+    return items;
+  }
+  function htmlHit(h){
+    return '<div class="hit"><span class="hts">'+h.tipos.map(function(c){ return '<span class="ht '+c+'">'+ETQ[c]+'</span>'; }).join('')+'</span><span>'+linkify(h.texto)+'</span></div>';
+  }
 
   /* ---------- análisis ---------- */
-  function analizar(filas){
+  function analizar(filasOrig){
+    var filas = filasOrig.slice().sort(function(a,b){ return a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0; });
     var bloque = '';
-    return filas.map(function(f){
+    var res = filas.map(function(f){
       var lineas = lineasDe(f.contenido);
       var nuevoBloque = '';
       var m = lineas[0] && lineas[0].match(/^Bloque\s*(\d+)\s*[.:\-–]?\s*(.*)$/i);
@@ -295,13 +337,14 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
       var feriado = /feriado/i.test(f.modalidad) || /feriado/i.test(f.contenido);
       var sinClase = feriado || /sin clase/i.test(f.contenido);
       var titulo = (lineas[0] || (feriado ? 'Feriado' : 'Sin clase')).replace(/\.\s*$/,'');
-      var evaluacion = !sinClase && /parcial|exposici|coloquio|recuperatorio/i.test(titulo);
-      var hits = [];
-      if(evaluacion){ var e = etiqueta(titulo); hits.push({cls:e[0], tag:e[1], texto:titulo}); }
-      lineasDe(f.hitos).forEach(function(l){ var e = etiqueta(l); hits.push({cls:e[0], tag:e[1], texto:l}); });
+      var evento = !sinClase && /parcial|exposici|coloquio|recuperatorio/i.test(titulo);
+      var hits = armarHits(evento ? titulo : '', lineasDe(f.hitos));
       return Object.assign({}, f, { d:d, titulo:titulo, detalle:lineas.slice(1), bloque:bloque, nuevoBloque:nuevoBloque,
-        sinClase:sinClase, feriado:feriado, evaluacion:evaluacion, hits:hits });
+        sinClase:sinClase, feriado:feriado, evaluacion: evento && etiqueta(titulo)==='evaluacion', hits:hits });
     });
+    // Los "sin clase" anteriores al inicio de la cursada no se muestran en ninguna vista.
+    var inicio = res.filter(function(f){ return !f.sinClase; })[0];
+    return res.filter(function(f){ return !(f.sinClase && !f.feriado && (/inicio previsto/i.test(f.contenido) || (inicio && f.d < inicio.d))); });
   }
 
   function modalidadPill(f){
@@ -315,6 +358,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
     return '<span>'+esc(r)+'</span>';
   }
   function nroTxt(f){ return vacio(f.nro) ? '' : 'Clase '+esc(f.nro); }
+  var TILDE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
   /* ---------- render ---------- */
   function render(){
@@ -322,14 +366,13 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
     var filas = analizar(estado.datos.filas), t = hoy();
     var proxima = filas.filter(function(f){ return !f.sinClase && f.d>=t; })[0];
     var proxHito = filas.filter(function(f){ return f.hits.length && f.d>=t; })[0];
-    var primera = filas.filter(function(f){ return !f.sinClase; })[0];
 
     // Lo que viene (se calcula con la fecha de hoy cada vez que se abre la página)
     var px = '';
     if(proxima){
       var esHoy = proxima.d.getTime()===t.getTime();
       var det = proxima.detalle.slice(0,3).map(esc).join('<br>');
-      px += '<a href="#f-'+proxima.fecha+'" class="ir" style="text-decoration:none;color:inherit"><div class="card next">'+
+      px += '<a href="#f-'+proxima.fecha+'" class="ir"><div class="card next">'+
         '<div class="when"><span class="lbl mono">'+(esHoy?'hoy':'próximo encuentro')+'</span>'+
         '<span class="big">'+fechaCorta(proxima.d)+'</span>'+
         '<span class="dow">'+esc(proxima.dia)+(nroTxt(proxima)?' · '+nroTxt(proxima):'')+'</span></div>'+
@@ -339,7 +382,7 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
         '</div></div></a>';
     }
     if(proxHito){
-      px += '<a href="#f-'+proxHito.fecha+'" class="ir" style="text-decoration:none;color:inherit"><div class="card hitocard">'+
+      px += '<a href="#f-'+proxHito.fecha+'" class="ir"><div class="card hitocard">'+
         '<span class="lbl mono">próxima entrega o evaluación</span>'+
         '<span class="big">'+fechaCorta(proxHito.d)+'</span><span class="dow">'+esc(proxHito.dia)+'</span>'+
         '<div class="hits">'+proxHito.hits.map(htmlHit).join('')+'</div></div></a>';
@@ -349,35 +392,40 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);displ
 
     // Listado
     var out = [], mesAnt = -1, visibles = 0, ultimoBloque = '';
+    var vistaHitos = estado.filtro==='hitos' || estado.filtro==='eval';
     filas.forEach(function(f){
       var pasada = f.d < t;
       if(estado.ocultar && pasada) return;
-      if(estado.filtro==='hitos' && !f.hits.length) return;
+      var hits = f.hits;
+      if(estado.filtro==='hitos') hits = hits.filter(function(h){ return !h.eval; });
+      if(estado.filtro==='eval') hits = hits.filter(function(h){ return h.eval; });
+      if(vistaHitos && !hits.length) return;
       if(estado.filtro==='ma' && !/^mar/i.test(f.dia)) return;
       if(estado.filtro==='ju' && !/^jue/i.test(f.dia)) return;
-      if(estado.filtro==='todo' && /sin clase/i.test(f.contenido) && primera && f.d < primera.d) return;
       var mk = f.d.getFullYear()*12+f.d.getMonth();
       if(mk!==mesAnt){ out.push('<div class="month mono">'+MES_LARGO[f.d.getMonth()].toUpperCase()+'</div>'); mesAnt = mk; }
       if(estado.filtro==='todo' && f.nuevoBloque && f.nuevoBloque!==ultimoBloque){ out.push('<div class="block mono">'+esc(f.nuevoBloque)+'</div>'); ultimoBloque = f.nuevoBloque; }
       visibles++;
       var esProx = proxima && f===proxima;
       var base = 'card row'+(pasada?' past':'')+(esProx?' hi':'');
-      var fechaHTML = '<div class="d"><b>'+fechaCorta(f.d)+'</b><span>'+esc(f.dia)+'</span></div>';
+      var fechaHTML = '<div class="d"><b>'+fechaCorta(f.d)+'</b><span>'+esc(f.dia)+'</span>'+
+        (pasada && !f.sinClase ? '<span class="done">'+TILDE+(vistaHitos?'pasó':'dictada')+'</span>' : '')+'</div>';
 
-      if(estado.filtro==='hitos'){
+      if(vistaHitos){
         var ctx = [];
         if(nroTxt(f)) ctx.push('<b>'+nroTxt(f)+'</b>');
-        if(!f.evaluacion) ctx.push('<span>'+esc(f.sinClase ? (f.feriado?'Feriado, sin clase':'Sin clase') : f.titulo)+'</span>');
+        var tituloEnHits = hits.some(function(h){ return h.original===f.titulo || h.delTitulo; }) || (f.evaluacion && estado.filtro==='eval');
+        if(!tituloEnHits && !/exposici/i.test(f.titulo)) ctx.push('<span>'+esc(f.sinClase ? (f.feriado?'Feriado, sin clase':'Sin clase') : f.titulo)+'</span>');
         var mo = modalidadPill(f); if(mo) ctx.push(mo);
         out.push('<article class="'+base+' hrow" id="f-'+f.fecha+'">'+fechaHTML+
-          '<div><div class="hits">'+f.hits.map(htmlHit).join('')+'</div>'+
+          '<div><div class="hits">'+hits.map(htmlHit).join('')+'</div>'+
           (ctx.length?'<div class="ctx">'+ctx.join('')+'</div>':'')+'</div></article>');
         return;
       }
 
       var nro = vacio(f.nro) ? '—' : ('0'+f.nro).slice(-2);
-      var titulo = esc(f.titulo)+(f.evaluacion?'<span class="badge">evaluación</span>':'')+(esProx?'<span class="badge">'+(f.d.getTime()===t.getTime()?'hoy':'próxima')+'</span>':'');
-      var hitsTodo = f.hits.filter(function(h){ return !(f.evaluacion && h.texto===f.titulo); });
+      var titulo = esc(f.titulo)+(f.evaluacion?'<span class="badge eval">Evaluación</span>':'')+(esProx?'<span class="badge">'+(f.d.getTime()===t.getTime()?'hoy':'próxima')+'</span>':'');
+      var hitsTodo = hits.filter(function(h){ return !(h.delTitulo && h.tipos.length===1); });
       var extras = '';
       if(hitsTodo.length) extras += '<div class="hits">'+hitsTodo.map(htmlHit).join('')+'</div>';
       if(f.biblio) extras += '<div class="tag"><span class="k mono">Material</span><span>'+lineasDe(f.biblio).map(linkify).join('<br>')+'</span></div>';
